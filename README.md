@@ -3,7 +3,7 @@
 > **Estúdio interativo de marmorização vetorial (Suminagashi) baseado em física de fluidos incompressível, advecção por Curl Noise e exportação em escala real (1:1).**
 
 [![Live Demo](https://img.shields.io/badge/demo-online-e0492f?style=flat-square)](https://felipefrontoroli.github.io/suminagashi-studio/)
-![Version](https://img.shields.io/badge/version-1.0.0-5b7cfa?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.1.0-5b7cfa?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-7fa653?style=flat-square)
 
 ---
@@ -19,6 +19,7 @@ O **Suminagashi Studio** simula digitalmente a técnica tradicional japonesa de 
 ## Destaques Técnicos & Engenharia
 
 * **Física de Fluidos Incompressível (Mathematical Marbling):** Implementação do mapeamento radial preservador de área `P' = C + (P - C) * sqrt(1 + r² / |P - C|²)` para deposição de tinta e surfactante.
+* **Estilos Procedurais & Molduras Vetoriais:** Gerador multi-estilo (*Veios, Redemoinho, Mármore, Chuva e ondas, Fumaça e Gotas*) combinado com máscaras de recorte (`Folha inteira`, `Retângulo`, `4 tiras`, `Círculo`) aplicadas via `<clipPath>` nativo no SVG e no canvas raster.
 * **Subdivisão Adaptativa de Contornos:** Algoritmo recursivo baseado em erro de corda e comprimento máximo de segmento, evitando facetamento mesmo após múltiplas deformações extremas, com controle automático de orçamento de vértices (*Vertex Budget Guard*).
 * **Advecção Contínua (Curl Noise):** Campo vetorial livre de divergência que simula correntes naturais da água e inclinação gravitacional da bandeja em tempo real.
 * **Reprodutibilidade Determinística (PRNG):** Sistema baseado em *seeds* (`Mulberry32` + `xmur3`) que permite reproduzir composições exatas, gerar mutações controladas e utilizar mapas de luminância de imagens guia.
@@ -46,10 +47,11 @@ Em seguida, acesse o endereço local exibido no terminal (ex: `http://localhost:
 
 | Tecla | Ação |
 | :--- | :--- |
-| `1` – `4` | Alternar ferramentas (Gotejar, Sopro, Vórtice, Agulha/Pente) |
+| `1` – `4` | Alternar ferramentas (Pingar, Soprar, Girar, Pentear) |
 | `Espaço + Arrastar` | Mover a bandeja (*Pan*) |
 | `Scroll` | Zoom centrado no cursor |
 | `R` | Ajustar papel à tela |
+| `Ctrl + S` | Salvar projeto completo em JSON |
 | `Ctrl + Z` / `Ctrl + Shift + Z` | Desfazer / Refazer histórico físico |
 
 ---
