@@ -1,6 +1,6 @@
 # 墨流 Suminagashi Studio
 
-Estúdio interativo de marmorização vetorial baseado em mapeamentos incompressíveis de fluidos, *curl noise* e geometria vetorial pura em escala física real (milímetros e centímetros).
+Estúdio interativo de marmorização vetorial (Sumigashi) baseado em mapeamentos incompressíveis de fluidos, *curl noise* e geometria vetorial pura em escala física real (milímetros e centímetros).
 
 ## Recursos Principais
 
