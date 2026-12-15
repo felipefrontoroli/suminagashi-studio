@@ -333,6 +333,12 @@ select.num-input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg
   .toolopts .to-item label{display:none}
   .zoomctl{bottom:8px;right:8px}
 }
+.help{display:inline-grid;place-items:center;width:16px;height:16px;border:1px solid var(--mute);border-radius:50%;font-size:10px;cursor:help;margin-left:6px}
+.help>span{display:none;position:absolute;top:100%;left:8px;right:8px;z-index:60;padding:10px 12px;background:var(--washi);color:var(--ink-0);border-radius:8px;font:400 12px/1.5 var(--font-ui);text-align:left}
+.help:hover>span,.help:focus>span{display:block}
+.section,.section-h,.toolopts{overflow:visible}.section-h{position:relative}
+.toolopts .help>span{left:0;right:auto;width:240px}
+.bg-aurora,.bg-grain{display:none}
 </style>
 </head>
 <body>
@@ -605,7 +611,55 @@ class Engine{
     }
     this.rev++;
   }
+  applyArt(op:any){
+    const p=this.getParams(), W=p.W, H=p.H, M=Math.min(W,H), [tMin,tMed,tMax,gap]=op.t, st=op.style;
+    const rng=mulberry32(op.x), jr=mulberry32(op.y), R=(a:number,b:number)=>a+(b-a)*rng(), J=(v:number)=>v*(1+(jr()-.5)*2*op.jitter);
+    const ws:number[][]=[], V=Math.PI/2;
+    const wave=(a:number,amp:number,len:number)=>ws.push([0,a,J(amp),len,J(R(0,6.28))]);
+    const vort=(x:number,y:number,a:number,r:number)=>ws.push([1,J(x),J(y),J(a)*(rng()<.5?-1:1),r]);
+    const lines=(ang:number,plume:boolean)=>{
+      const D=Math.hypot(W,H)*.62, U=plume?H*.42:D, E=plume?1:D, k=plume?M*.16:1, c=Math.cos(ang), sn=Math.sin(ang);
+      for(let v=-E;v<E;){
+        const r=rng(), w=(r>.9?tMax*R(1.2,3):lerp(tMin,tMed,r))/k, pts:number[]=[], back:number[]=[];
+        for(let u=-U;;u=Math.min(U,u+1.6)){
+          const half=plume?M*.2*(.3+Math.abs(noise1(u*.025,op.x&511)))*Math.pow(Math.max(0,Math.cos(u/U*V)),.6):1;
+          for(const [e,out] of [[v,pts],[v+w,back]] as any){
+            const o=plume?e*half:e+(noise2(u*.04,e*.12,op.x&511)-.5)*gap*1.2;
+            out.push(W/2+u*c-o*sn, H/2+u*sn+o*c);
+          }
+          if(u>=U) break;
+        }
+        for(let i=back.length-2;i>=0;i-=2) pts.push(back[i],back[i+1]);
+        this.bands.push({id:this.nextId++,outer:new Float32Array(pts),holes:[],slot:this.colorCursor++,alpha:1,family:1});
+        v+=w+gap*R(.6,1.8)/k;
+      }
+    };
+    if(st==='veios'){ lines(V+R(-.35,.35),false); wave(V,M*.09,M*1.2); wave(V+R(-.4,.4),M*.035,M*.38); wave(V,M*.006,M*.08); vort(W*R(.3,.7),H*R(.5,.8),2.6,M*.13); }
+    else if(st==='redemoinho'){ lines(R(0,3.14),false); vort(W*.55,H*.5,R(3.5,5),M*.38); vort(W*R(.1,.5),H*R(.1,.4),2.2,M*.14); vort(W*R(.5,.9),H*R(.65,.9),2.2,M*.14); wave(R(0,3),M*.025,M*.3); }
+    else if(st==='chuva'){ lines(V,false); ws.push([2,H,J(M*.05),M*.3,R(0,6)],[2,H,J(M*.018),M*.11,R(0,6)]); for(let i=0;i<4;i++) vort(W*(.15+.23*i),H*R(.7,.85),2.2,M*.1); }
+    else if(st==='fumaca'){ lines(V,true); wave(V,M*.14,H*.55); wave(V,M*.05,H*.17); wave(0,M*.025,M*.22); vort(W*R(.4,.6),H*R(.25,.45),2,M*.13); vort(W*R(.4,.6),H*R(.55,.75),2,M*.11); }
+    else {
+      for(let n=0;n<5;n++){
+        const k=Math.round(R(3,6)), slots:number[]=[], alphas:number[]=[], t:number[]=[], g:number[]=[];
+        for(let i=0;i<k;i++){ slots.push(this.colorCursor++); alphas.push(1); t.push(tMax*R(.6,3.5)); g.push(gap*R(1,5)); }
+        this.dropSequence({kind:'drop',x:W*R(.15,.85),y:H*R(.15,.85),t,g,slots,alphas} as any);
+      }
+      const a=R(0,3.14); wave(a,M*.11,M*.75); wave(a+V,M*.07,M*.42); vort(W*R(.25,.75),H*R(.25,.5),2.8,M*.26); vort(W*R(.25,.75),H*R(.55,.8),2.4,M*.2); wave(a+.6,M*.018,M*.16);
+    }
+    const map=(x:number,y:number):Pt=>{
+      for(const w of ws){
+        if(w[0]===0){ const c=Math.cos(w[1]), s=Math.sin(w[1]), o=w[2]*Math.sin((x*c+y*s)*6.2832/w[3]+w[4]); x-=s*o; y+=c*o; }
+        else if(w[0]===1){ const dx=x-w[1], dy=y-w[2], a=w[3]*Math.exp(-(dx*dx+dy*dy)/(w[4]*w[4])), c=Math.cos(a), s=Math.sin(a); x=w[1]+dx*c-dy*s; y=w[2]+dx*s+dy*c; }
+        else x+=w[2]*clamp((y/w[1]-.25)/.55,0,1)*Math.sin(y*6.2832/w[3]+w[4]);
+      }
+      return [x,y];
+    };
+    const q=this.q();
+    for(const b of this.bands){ b.outer=mapContour(b.outer,map,q.seg*1.3,q.eps*2,q.depth); b.holes=b.holes.map(h=>mapContour(h,map,q.seg*1.3,q.eps*2,q.depth)); }
+    this.budgetGuard(); this.rev++;
+  }
   applyOp(op:Op){
+    if((op as any).kind==='art'){ this.applyArt(op); return; }
     if(op.kind==='reset'){ this.bands=[]; this.rev++; return; }
     if(op.kind==='drop'){ this.dropSequence(op); return; }
     if(op.kind==='stroke'){ for(const s of op.samples!) this.applyStrokeSample(op.mode!,s,op.radius!,op.intensity!,op.teeth||1); }
@@ -661,6 +715,7 @@ class Engine{
     const p=this.getParams(); const rng=mulberry32(seed);
     const jit=opts.jitter||0; const jr=mulberry32(opts.jitterSeed||1);
     this.bands=[]; this.colorCursor=0; this.log.push({kind:'reset'});
+    if((p as any).style!=='gotas'){ const op:any={kind:'art',style:(p as any).style,x:seed,y:opts.jitterSeed||1,jitter:opts.jitter||0,t:[p.tMin,p.tMed,p.tMax,p.gap]}; this.log.push(op); this.applyArt(op); return; }
     const W=p.W,H=p.H, minD=Math.min(W,H), margin=minD*.09;
     const ref=opts.ref||null; const infl=ref? p.influence/100 : 0;
     const dark=(x:number,y:number)=>{
@@ -822,6 +877,7 @@ function drawScene(ctx:CanvasRenderingContext2D, groups:Group[], p:Params, view:
     ctx.fillStyle=getChecker(ctx); ctx.fillRect(view.ox,view.oy,pw,ph);
     ctx.setTransform(dpr*view.scale,0,0,dpr*view.scale,dpr*view.ox,dpr*view.oy);
   } else { ctx.fillStyle=p.paper; ctx.fillRect(0,0,p.W,p.H); }
+  ctx.clip(new Path2D(frameD(p)));
   for(const g of groups){ ctx.globalAlpha=g.alpha; ctx.fillStyle=g.color; ctx.fill(g.path,'evenodd'); }
   ctx.globalAlpha=1;
   ctx.restore();
@@ -973,7 +1029,14 @@ function bandD(b:Band,cap:number,seed:number){
   for(const h of b.holes) d+=svgPathD(offsetContour(h,cap,b.id,-1,seed));
   return d;
 }
-function buildSVG(engine:Engine,p:Params,opts:{mode:'color'|'component'; includeBg:boolean; onlyColor?:string; onlyRoot?:number}){
+function frameD(p:any){ const W=p.W,H=p.H,m=Math.min(W,H)*.1, r=(x:number,y:number,w:number,h:number)=>`M${x} ${y}h${w}v${h}h${-w}Z`;
+  if(p.frame==='retangulo') return r(m,m,W-2*m,H-2*m);
+  if(p.frame==='tiras'){ const g=m*.35, w=(W-2*m-3*g)/4; return [0,1,2,3].map(i=>r(m+i*(w+g),m,w,H-2*m)).join(''); }
+  if(p.frame==='circulo'){ const R=Math.min(W,H)/2-m; return `M${W/2-R} ${H/2}a${R} ${R} 0 1 0 ${2*R} 0a${R} ${R} 0 1 0 ${-2*R} 0Z`; }
+  return r(0,0,W,H); }
+function buildSVG(engine:Engine,p:Params,opts:any){ const o=buildSVGRaw(engine,p,opts), i=o.search(/<g id="camada-(cor|ilha)/);
+  return i<0?o:o.slice(0,i)+`<clipPath id="moldura"><path d="${frameD(p)}"/></clipPath><g clip-path="url(#moldura)">`+o.slice(i).replace('</svg>','</g></svg>'); }
+function buildSVGRaw(engine:Engine,p:Params,opts:{mode:'color'|'component'; includeBg:boolean; onlyColor?:string; onlyRoot?:number}){
   const W=p.W,H=p.H;
   let s=`<?xml version="1.0" encoding="UTF-8"?>\n`;
   s+=`<svg xmlns="http://www.w3.org/2000/svg" width="${(W/10).toFixed(2)}cm" height="${(H/10).toFixed(2)}cm" viewBox="0 0 ${W} ${H}">\n`;
@@ -1046,6 +1109,7 @@ function renderRaster(engine:Engine,p:Params,opts:{dpi:number;transparent:boolea
   if(opts.bgOnly && !opts.transparent){ ctx.fillStyle=p.paper; ctx.fillRect(0,0,w,h); }
   if(!opts.bgOnly){
     ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.clip(new Path2D(frameD(p)));
     for(const b of engine.bands){
       const col=engine.resolveColor(b);
       if(opts.onlyColor && col!==opts.onlyColor) continue;
@@ -1222,9 +1286,26 @@ function ColorField({value,onChange}:{value:string;onChange:(v:string)=>void}){
     <input className="hex" value={value} onChange={e=>{const v=e.target.value; if(/^#[0-9a-fA-F]{0,6}$/.test(v)) onChange(v);}} spellCheck={false}/>
   </div>;
 }
+const HELP:any={
+ '00':'Estilo define o desenho-base gerado. Moldura recorta a arte, na tela e na exportação.',
+ '01':'Largura das linhas e do espaço entre elas, em milímetros. Vale para a próxima arte gerada: use Reiniciar para ver a mudança.',
+ '02':'Faz a água se mover sozinha e deformar o desenho aos poucos. Desligue para congelar a composição.',
+ '03':'Inclinar faz a tinta escorrer para um lado. Borda irregular imita a tinta absorvida pelo papel.',
+ '04':'Tamanho real da peça e resolução da imagem exportada.',
+ '07':'O mesmo código com os mesmos ajustes recria a mesma arte.',
+ '08':'Cria quatro versões parecidas. Clique em uma para usar.',
+ '09':'Envie uma foto: no estilo Gotas, as áreas escuras recebem mais tinta.',
+ '11':'Arquivo vetorial no tamanho real, separado em camadas para impressão ou corte.',
+ drop:'Clique para pingar tinta. Ela empurra as linhas ao redor sem misturá-las.',
+ blow:'Arraste para empurrar a tinta, como um sopro na água.',
+ vortex:'Arraste para torcer as linhas em espiral.',
+ needle:'Arraste para puxar pontas finas. Mais dentes criam o efeito de pente.'};
+const STYLES=[['veios','Veios'],['redemoinho','Redemoinho'],['marmore','Mármore'],['chuva','Chuva e ondas'],['fumaca','Fumaça'],['gotas','Gotas (tradicional)']];
+const FRAMES=[['livre','Folha inteira'],['retangulo','Retângulo'],['tiras','4 tiras'],['circulo','Círculo']];
+const Help=({id}:{id:string})=>HELP[id]?<span className="help" tabIndex={0} aria-label={HELP[id]}>?<span role="tooltip">{HELP[id]}</span></span>:null;
 function Section({num,title,jp,children}:{num:string;title:string;jp:string;children:any}){
   return <div className="section">
-    <div className="section-h"><span className="num">{num}</span><b>{title}</b><span className="jp">{jp}</span></div>
+    <div className="section-h"><span className="num">{num}</span><b>{title}</b><Help id={num}/><span className="jp">{jp}</span></div>
     <div className="section-b">{children}</div>
   </div>;
 }
@@ -1232,14 +1313,14 @@ function Section({num,title,jp,children}:{num:string;title:string;jp:string;chil
 /* ============================================================
    7 · APLICATIVO
    ============================================================ */
-const DEFAULTS:Params={
+const DEFAULTS:Params={ style:'veios', frame:'retangulo',
   W:210,H:297,dpi:300,rulers:true,
   paper:'#f4ecda',paperTransparent:false,
   colorMode:'solid',solid:'#1c1c22',dilution:.12,
   seq:[{color:'#1c1c22',weight:3},{color:'#2f4b8f',weight:1},{color:'#c23a24',weight:1}],
   tMin:.3,tMed:1.1,tMax:2.2,gap:.9,ratio:1,thickMode:'progressive',
   rings:8,quality:'standard',
-  live:true,curl:.5,curlScale:34,evolve:.6,tiltAngle:90,tilt:0,capillary:.14,
+  live:false,curl:.5,curlScale:34,evolve:.6,tiltAngle:90,tilt:0,capillary:.14,
   dropCount:12,mutation:12,influence:70,
   tool:'drop',toolRadius:22,toolIntensity:.6,teeth:5,
   sound:true,
@@ -1254,8 +1335,8 @@ const PALETTES=[
 ];
 const SIZE_PRESETS=[{n:'A6',w:10.5,h:14.8},{n:'A5',w:14.8,h:21},{n:'A4',w:21,h:29.7},{n:'A3',w:29.7,h:42},{n:'20×20',w:20,h:20}];
 const TOOL_META:Record<ToolMode,{icon:string;label:string;key:string}>={
-  drop:{icon:'drop',label:'Gotejar',key:'1'}, blow:{icon:'wind',label:'Sopro',key:'2'},
-  vortex:{icon:'vortex',label:'Vórtice',key:'3'}, needle:{icon:'needle',label:'Agulha',key:'4'},
+  drop:{icon:'drop',label:'Pingar',key:'1'}, blow:{icon:'wind',label:'Soprar',key:'2'},
+  vortex:{icon:'vortex',label:'Girar',key:'3'}, needle:{icon:'needle',label:'Pentear',key:'4'},
 };
 interface Toast{ id:number; kind:'ok'|'err'|'info'; msg:string; busy?:boolean; }
 interface Variation{ jitterSeed:number; url:string; idx:number; pct:number; }
@@ -1653,6 +1734,7 @@ function App(){
       if(e.key===' '){ spaceRef.current=true; e.preventDefault(); return; }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey?doRedo():doUndo(); return; }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){ e.preventDefault(); doRedo(); return; }
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){ e.preventDefault(); document.getElementById('btn-save')?.click(); return; }
       const p=paramsRef.current;
       if(e.key==='1') setParam('tool','drop');
       if(e.key==='2') setParam('tool','blow');
@@ -1755,13 +1837,14 @@ function App(){
         <div className="brand-seal">墨</div>
         <div className="brand-txt"><b>SUMINAGASHI</b><span>Estúdio de marmorização vetorial · 墨流し</span></div>
       </div>
-      <div className="header-mid">
-        <button className="btn icon" onClick={doUndo} disabled={!canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><Icon name="undo"/></button>
-        <button className="btn icon" onClick={doRedo} disabled={!canRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><Icon name="redo"/></button>
-        <button className="seed-chip" onClick={copySeed} title="Copiar seed">
-          <span className="sc-label">SEED</span>{seedStr}<Icon name="copy" size={12}/>
-        </button>
-      </div>
+      <div className="header-mid" role="toolbar" aria-label="Menu principal">
+<button className="btn sm"  onClick={randomSeed}><Icon name="dice" size={13}/><span className="btn-txt">Nova arte</span></button>
+<label className="btn sm"><Icon name="upload" size={13}/><span className="btn-txt">Abrir</span><input type="file" accept=".json" hidden onChange={e=>{const f=e.target.files?.[0]; if(f)importJSON(f); e.target.value='';}}/></label>
+<button className="btn sm" id="btn-save" title="Ctrl+S" onClick={exportJSON}><Icon name="file" size={13}/><span className="btn-txt">Salvar</span></button>
+<button className="btn sm" disabled={!canUndo} title="Ctrl+Z" onClick={doUndo}><Icon name="undo" size={13}/><span className="btn-txt">Voltar</span></button>
+<button className="btn sm" disabled={!canRedo} title="Ctrl+Shift+Z" onClick={doRedo}><Icon name="redo" size={13}/><span className="btn-txt">Avançar</span></button>
+<button className="btn sm" title="Refaz a arte a partir do código, descartando os retoques" onClick={applySeedInput}><Icon name="refresh" size={13}/><span className="btn-txt">Reiniciar</span></button>
+</div>
       <div className="header-right">
         <button className={'btn icon '+(params.sound?'sound-on':'sound-off')} onClick={()=>{sfx.unlock();setParam('sound',!params.sound);}}
           title={params.sound?'Som ativo — clique para silenciar':'Som mudo — clique para ativar'} aria-label="Alternar som">
@@ -1791,7 +1874,7 @@ function App(){
         </div>
 
         {!replay && <div className="toolopts">
-          <div className="to-name"><Icon name={toolMeta.icon} size={13}/>{toolMeta.label}</div>
+          <div className="to-name"><Icon name={toolMeta.icon} size={13}/>{toolMeta.label}<Help id={params.tool}/></div>
           {params.tool==='drop' ? <>
             <div className="to-item"><label>Anéis por gota</label>
               <Stepper value={params.rings} min={1} max={14} onChange={v=>setParam('rings',v)}/></div>
@@ -1833,7 +1916,7 @@ function App(){
       {/* ======= SIDEBAR ======= */}
       <aside className="sidebar">
         <nav className="tabs">
-          {([['studio','Estúdio','物理'],['paper','Papel & Tinta','紙墨'],['seed','Seed & Guia','種'],['export','Exportar','出力']] as const).map(t=>
+          {([['studio','Criar','創'],['paper','Papel & Tinta','紙墨'],['seed','Código e imagem','種'],['export','Exportar','出力']] as const).map(t=>
             <button key={t[0]} className={'tab'+(tab===t[0]?' active':'')} onClick={()=>setTab(t[0])}>
               <span className="tab-jp">{t[2]}</span>{t[1]}
             </button>)}
@@ -1842,10 +1925,15 @@ function App(){
 
         {/* ---- ABA ESTÚDIO ---- */}
         {tab==='studio' && <>
-          <Section num="01" title="Espessura das faixas" jp="線幅">
+          <Section num="00" title="Estilo" jp="型">
+<div className="chips" style={{marginBottom:10}}>{STYLES.map(([v,l])=><button key={v} className={'chip'+((params as any).style===v?' active':'')} onClick={()=>{paramsRef.current={...paramsRef.current,style:v} as any;setParams(paramsRef.current);generate(seedRef.current,'Estilo · '+l);dirtyRef.current=true;}}>{l}</button>)}</div>
+<div className="lbl">Moldura</div>
+<div className="chips" style={{marginBottom:10}}>{FRAMES.map(([v,l])=><button key={v} className={'chip'+((params as any).frame===v?' active':'')} onClick={()=>{paramsRef.current={...paramsRef.current,frame:v} as any;setParams(paramsRef.current);dirtyRef.current=true;}}>{l}</button>)}</div>
+</Section>
+          <Section num="01" title="Linhas" jp="線幅">
             <div className="row col">
               <Segmented warm value={params.thickMode} onChange={v=>setParam('thickMode',v as ThickMode)}
-                options={[{v:'uniform',l:'Uniforme'},{v:'progressive',l:'Progressivo'},{v:'organic',l:'Orgânico'}]}/>
+                options={[{v:'uniform',l:'Uniforme'},{v:'progressive',l:'Afina nas bordas'},{v:'organic',l:'Variada'}]}/>
               <div className="note">{params.thickMode==='uniform'?'Todas as faixas nascem com a espessura média.'
                 :params.thickMode==='progressive'?'Pressão radial: anéis externos afinam até a espessura mínima; o estiramento físico afina ainda mais os anéis empurrados.'
                 :'Oscilação controlada entre mínima, média e máxima, modulada pela razão tinta/dispersante de cada gota.'}</div>
@@ -1853,23 +1941,23 @@ function App(){
             <Slider label="Espessura mínima" value={params.tMin} min={.05} max={2} step={.05} unit="mm" onChange={v=>setParam('tMin',v)}/>
             <Slider label="Espessura média (base)" value={params.tMed} min={.1} max={4} step={.05} unit="mm" onChange={v=>setParam('tMed',v)}/>
             <Slider label="Espessura máxima" value={params.tMax} min={.2} max={6} step={.05} unit="mm" onChange={v=>setParam('tMax',v)}/>
-            <Slider label="Espaçamento de surfactante" sub="Largura das lacunas de água entre faixas" value={params.gap} min={.1} max={4} step={.05} unit="mm" onChange={v=>setParam('gap',v)}/>
-            <Slider label="Razão tinta / dispersante" sub="Lacuna = espaçamento × (dispersante ÷ tinta)" value={params.ratio} min={.3} max={3} step={.05} unit="×" onChange={v=>setParam('ratio',v)}/>
+            <Slider label="Espaço entre linhas" sub="Papel visível entre uma linha e outra" value={params.gap} min={.1} max={4} step={.05} unit="mm" onChange={v=>setParam('gap',v)}/>
+            <Slider label="Proporção tinta e espaço" sub="Lacuna = espaçamento × (dispersante ÷ tinta)" value={params.ratio} min={.3} max={3} step={.05} unit="×" onChange={v=>setParam('ratio',v)}/>
             <div className="note warm">Os valores em mm valem no momento do gotejamento — depois, a física incompressível estira e afina as faixas naturalmente, sem cruzá-las.</div>
           </Section>
 
-          <Section num="02" title="Água viva · Curl noise" jp="水">
-            <div className="row"><Toggle on={params.live} onChange={v=>setParam('live',v)} label="Simulação contínua (advecção sem divergência)"/></div>
-            <Slider label="Correnteza" value={params.curl} min={0} max={3} step={.05} unit="mm/s" onChange={v=>setParam('curl',v)}/>
-            <Slider label="Escala da correnteza" sub="Comprimento de onda do campo de fluxo" value={params.curlScale} min={8} max={80} step={1} unit="mm" onChange={v=>setParam('curlScale',v)}/>
-            <Slider label="Evolução temporal" value={params.evolve} min={.1} max={2} step={.05} unit="×" onChange={v=>setParam('evolve',v)}/>
+          <Section num="02" title="Movimento da água" jp="水">
+            <div className="row"><Toggle on={params.live} onChange={v=>setParam('live',v)} label="Manter a água em movimento"/></div>
+            <Slider label="Força da correnteza" value={params.curl} min={0} max={3} step={.05} unit="mm/s" onChange={v=>setParam('curl',v)}/>
+            <Slider label="Tamanho das ondas" sub="Distância entre uma curva e outra" value={params.curlScale} min={8} max={80} step={1} unit="mm" onChange={v=>setParam('curlScale',v)}/>
+            <Slider label="Velocidade da mudança" value={params.evolve} min={.1} max={2} step={.05} unit="×" onChange={v=>setParam('evolve',v)}/>
           </Section>
 
-          <Section num="03" title="Bandeja & papel · autoral" jp="盆">
+          <Section num="03" title="Inclinação e borda" jp="盆">
             <Slider label="Inclinação da bandeja" sub="Gravidade direcional sobre a água" value={params.tilt} min={0} max={2} step={.05} unit="mm/s" onChange={v=>setParam('tilt',v)}/>
             <Slider label="Direção da inclinação" value={params.tiltAngle} min={0} max={360} step={5} unit="°" onChange={v=>setParam('tiltAngle',v)} fmt={v=>v.toFixed(0)}/>
-            <Slider label="Absorção capilar (washi)" sub="Sangramento vetorial sutil nas bordas da tinta" value={params.capillary} min={0} max={.6} step={.02} unit="mm" onChange={v=>setParam('capillary',v)}/>
-            <div className="row"><div className="lbl" style={{flex:1}}>Qualidade de subdivisão<small>Contornos adaptativos anti-facetamento</small></div>
+            <Slider label="Borda irregular" sub="Imita a tinta absorvida pelo papel" value={params.capillary} min={0} max={.6} step={.02} unit="mm" onChange={v=>setParam('capillary',v)}/>
+            <div className="row"><div className="lbl" style={{flex:1}}>Suavidade das curvas<small>Mais alta, porém mais lenta</small></div>
               <select className="num-input" style={{width:110}} value={params.quality} onChange={e=>setParam('quality',e.target.value)}>
                 <option value="draft">Rascunho</option><option value="standard">Padrão</option><option value="high">Alta</option>
               </select></div>
@@ -1918,7 +2006,7 @@ function App(){
           <Section num="06" title="Tinta" jp="墨">
             <div className="row col">
               <Segmented warm value={params.colorMode} onChange={v=>setParam('colorMode',v)}
-                options={[{v:'solid',l:'Cor sólida'},{v:'alt',l:'Cores alternadas'}]}/>
+                options={[{v:'solid',l:'Cor sólida'},{v:'alt',l:'Várias cores'}]}/>
             </div>
             {params.colorMode==='solid' ? <>
               <div className="row"><div className="lbl" style={{flex:1}}>Cor da tinta</div><ColorField value={params.solid} onChange={v=>setParam('solid',v)}/></div>
@@ -1955,7 +2043,7 @@ function App(){
 
         {/* ---- ABA SEED & GUIA ---- */}
         {tab==='seed' && <>
-          <Section num="07" title="Seed determinística" jp="種">
+          <Section num="07" title="Código da arte" jp="種">
             <div className="row">
               <input className="num-input" style={{flex:1,fontFamily:'var(--font-mono)',color:'var(--kin)'}} value={seedStr}
                 onChange={e=>setSeedStr(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')applySeedInput();}} spellCheck={false} aria-label="Seed"/>
@@ -1979,11 +2067,11 @@ function App(){
               onChange={e=>{const f=e.target.files?.[0]; if(f)importJSON(f); e.target.value='';}}/>
           </Section>
 
-          <Section num="08" title="Variações da seed" jp="変異">
-            <Slider label="Intensidade da mutação" sub="Posições, espessuras e correntes (5–25%)" value={params.mutation} min={5} max={25} step={1}
+          <Section num="08" title="Variações" jp="変異">
+            <Slider label="Quanto variar" sub="Posições, espessuras e correntes (5–25%)" value={params.mutation} min={5} max={25} step={1}
               unit="%" fmt={v=>v.toFixed(0)} onChange={v=>setParam('mutation',v)}/>
             <button className="btn wide primary" onClick={makeVariations} disabled={varBusy}>
-              {varBusy?<span className="spin"/>:<Icon name="grid" size={14}/>}Gerar 4 variações desta seed
+              {varBusy?<span className="spin"/>:<Icon name="grid" size={14}/>}Gerar 4 variações
             </button>
             <div className="var-grid" style={{'--ar':ar} as any}>
               {variations.map(v=><button key={v.idx} className="var-thumb" onClick={()=>applyVariation(v)} title="Aplicar esta variação">
@@ -2014,7 +2102,7 @@ function App(){
             </div>
           </Section>
 
-          <Section num="10" title="Histórico físico" jp="履歴">
+          <Section num="10" title="Histórico" jp="履歴">
             <div className="row" style={{gap:6}}>
               <button className="btn sm" style={{flex:1}} onClick={doUndo} disabled={!canUndo}><Icon name="undo" size={12}/>Desfazer</button>
               <button className="btn sm" style={{flex:1}} onClick={doRedo} disabled={!canRedo}><Icon name="redo" size={12}/>Refazer</button>
@@ -2048,7 +2136,7 @@ function App(){
               <small>Um SVG{zipPng?' + PNG':''} por cor, camada de fundo e manifesto.json — pronto para serigrafia.</small></div>
             </div>
             <div className={'radio-card'+(exportMode==='zipcomp'?' active':'')} onClick={()=>setExportMode('zipcomp')}>
-              <div className="rc-radio"/><div><b>ZIP · separar por topologia</b>
+              <div className="rc-radio"/><div><b>ZIP com uma camada por forma</b>
               <small>Análise de adjacência/contenção: fundo/espaço negativo + ilhas que não se tocam em camadas independentes — ideal para plotter de recorte e corte a laser.</small></div>
             </div>
             {exportMode!=='single' && <div className="row"><Toggle on={zipPng} onChange={setZipPng} label={`Incluir PNGs a ${params.dpi} DPI no ZIP`}/></div>}
