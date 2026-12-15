@@ -348,6 +348,17 @@ select.num-input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg
 .ball i{position:absolute;left:42px;top:42px;width:12px;height:12px;border-radius:50%;background:var(--washi);transition:transform .25s}
 .tilt:hover .ball,.tilt:focus-within .ball{display:block}
 .hist-list{max-height:360px;overflow:auto}.hist-item{width:100%;text-align:left}
+.kb{width:22px;height:22px;border:1px solid var(--line);border-radius:5px;font:600 12px var(--font-mono)}
+.kb:hover{background:var(--ink-4)}
+.toolopts .segmented button{padding:3px 8px}
+.ball{display:block;overflow:visible}
+.dual{grid-column:1/-1;position:relative;height:18px;width:100%}
+.dual::before{content:'';position:absolute;left:0;right:0;top:7px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--ink-4) var(--a),var(--ai) var(--a) var(--b),var(--ink-4) var(--b))}
+.dual input{position:absolute;inset:0;width:100%;height:18px;margin:0;background:none!important;pointer-events:none;-webkit-appearance:none;appearance:none}
+.dual input::-webkit-slider-runnable-track{background:none!important;border:0;height:18px}
+.dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:14px;height:14px;margin-top:2px!important;border-radius:50%;background:var(--washi)}
+.dual input::-moz-range-track{background:none}
+.dual input::-moz-range-thumb{pointer-events:auto}
 </style>
 </head>
 <body>
@@ -486,6 +497,9 @@ class Engine{
   constructor(seed:number, getParams:()=>Params){ this.seedInt=seed; this.getParams=getParams; }
 
   water:any[]=[]; wt=0;
+  sample(rnd:()=>number){ const p:any=this.getParams(), o={...p};
+    if(p.adv) for(const k of ['tMin','tMed','tMax','gap']) o[k]=p[k]+(Math.max(p[k],p.hi?.[k]??p[k])-p[k])*rnd();
+    return o; }
   copy(){ return this.bands.map(b=>({...b})); }
   brushWidth(dir:number,s:any,R:number,int:number){
     const C=3, grid=new Map<number,number[]>(), key=(i:number,j:number)=>i*10007+j;
@@ -554,7 +568,7 @@ class Engine{
     const ph=rng()*6.28, fr=1.1+rng()*1.4;
     for(let j=0;j<k;j++){
       let th=p.tMed;
-      if(p.thickMode==='progressive'){ const u=k>1? j/(k-1):1; th=lerp(p.tMin,p.tMed,Math.pow(u,.85)); }
+      if(p.thickMode==='progressive'){ const u=k>1? j/(k-1):1; th=lerp((p as any).edge==='thick'?p.tMax:p.tMin,p.tMed,Math.pow(u,.85)); }
       else if(p.thickMode==='organic'){
         const bias=(p.ratio-1)*.18*p.tMed;
         const amp=(p.tMax-p.tMin)/2;
@@ -590,9 +604,14 @@ class Engine{
     }
   }
   userDrop(x:number,y:number){
-    const p=this.getParams(); const k=clamp(Math.round(p.rings),1,14);
-    const family=this.nextId;
-    const {t,g}=this.computeProfiles(k,hashN(this.seedInt,family,x,y));
+    const p=this.sample(Math.random), ext=p.extent||16, gw=Math.max(.08,p.gap*clamp(1/p.ratio,.35,2.6)), thick=p.edge==='thick';
+    const avg=p.thickMode==='progressive'?((thick?p.tMax:p.tMin)+p.tMed)/2:p.tMed;
+    const k=clamp(Math.round((ext+gw)/(avg+gw)),1,40), ph=Math.random()*6.28, family=this.nextId;
+    let t:number[]=Array.from({length:k},(_,j)=>{
+      if(p.thickMode==='progressive') return lerp(thick?p.tMax:p.tMin,p.tMed,k>1?j/(k-1):1);
+      if(p.thickMode==='organic') return clamp(p.tMed+(p.tMax-p.tMin)*(.5*Math.sin(ph+j*1.9)+.4*(Math.random()-.5)),p.tMin,Math.max(p.tMin,p.tMax));
+      return p.tMed; });
+    const f=ext/(t.reduce((a,b)=>a+b,0)+gw*(k-1)); t=t.map(v=>v*f); const g=t.map(()=>gw*f);
     const {slots,alphas}=this.buildSlotsAlphas(k,family);
     const op:Op={kind:'drop',x,y,t,g,slots,alphas};
     this.dropSequence(op);
@@ -604,8 +623,11 @@ class Engine{
   }
   /* ---- campos de fluxo (sopro / vórtice / agulha-pente) ---- */
   fieldMapper(mode:ToolMode,s:StrokeSample,radius:number,intensity:number,teeth:number){
-    const sig = mode==='needle'? radius/6 : radius/2.5;
-    const inv2s2 = 1/(2*sig*sig);
+    const h=(s as any).h, base=mode==='needle'?radius/6:radius/2.5;
+    let sig=base, core=0;
+    if(mode==='vortex') sig=radius*lerp(.2,.6,h??.5);
+    else if(h!=null){ if(h<=.2) sig=base*(.625+.375*h/.2); else { const u=(h-.2)/.8; core=radius*(mode==='needle'?.3:.85)*u; sig=Math.max(lerp(base,radius/8,u),Math.min(base,5)); } }
+    const inv2s2=1/(2*sig*sig);
     const centers:Pt[]=[];
     if(mode==='needle' && teeth>1){
       const L=Math.hypot(s.dx,s.dy)||1e-9; const px=-s.dy/L, py=s.dx/L;
@@ -617,7 +639,7 @@ class Engine{
       return (x:number,y:number):Pt=>{
         const dx=x-s.x, dy=y-s.y, d2=dx*dx+dy*dy;
         const th=om*Math.exp(-d2*inv2s2);
-        if(th<1e-5) return [x,y];
+        if(Math.abs(th)<1e-5) return [x,y];
         const c=Math.cos(th), sn=Math.sin(th);
         return [s.x+dx*c-dy*sn, s.y+dx*sn+dy*c];
       };
@@ -627,7 +649,7 @@ class Engine{
     const mag=Math.hypot(ddx,ddy); if(mag>4){ ddx*=4/mag; ddy*=4/mag; }
     return (x:number,y:number):Pt=>{
       let wsum=0;
-      for(const c of centers){ const dx=x-c[0], dy=y-c[1]; wsum+=Math.exp(-(dx*dx+dy*dy)*inv2s2); }
+      for(const c of centers){ const dx=x-c[0], dy=y-c[1]; const e=Math.max(0,Math.hypot(dx,dy)-core); wsum+=Math.exp(-e*e*inv2s2); }
       if(wsum<1e-4) return [x,y];
       const w=Math.min(wsum,1.15);
       return [x+ddx*w, y+ddy*w];
@@ -696,7 +718,7 @@ class Engine{
     if(op.kind==='drop'){ this.dropSequence(op); return; }
     if(op.kind==='stroke'){ for(const s of op.samples!) this.applyStrokeSample(op.mode!,s,op.radius!,(s as any).k??op.intensity!,op.teeth||1); }
   }
-  /* ---- água viva: curl noise + inclinação da bandeja ---- */
+  /* ---- Água em movimento: curl noise + inclinação da bandeja ---- */
   ambient(dt:number){
     const p=this.getParams(); if(p.curl<=0 && p.tilt<=0) return;
     this.t+=dt*p.evolve;
@@ -747,7 +769,7 @@ class Engine{
     const p=this.getParams(); const rng=mulberry32(seed);
     const jit=opts.jitter||0; const jr=mulberry32(opts.jitterSeed||1);
     this.bands=[]; this.colorCursor=0; this.log.push({kind:'reset'});
-    if((p as any).style!=='gotas'){ const op:any={kind:'art',style:(p as any).style,x:seed,y:opts.jitterSeed||1,jitter:opts.jitter||0,t:[p.tMin,p.tMed,p.tMax,p.gap]}; this.log.push(op); this.applyArt(op); return; }
+    if((p as any).style!=='gotas'){ const op:any={kind:'art',style:(p as any).style,x:seed,y:opts.jitterSeed||1,jitter:opts.jitter||0,t:((v:any)=>[v.tMin,v.tMed,v.tMax,v.gap])(this.sample(mulberry32(seed+5)))}; this.log.push(op); this.applyArt(op); return; }
     const W=p.W,H=p.H, minD=Math.min(W,H), margin=minD*.09;
     const ref=opts.ref||null; const infl=ref? p.influence/100 : 0;
     const dark=(x:number,y:number)=>{
@@ -1313,7 +1335,7 @@ function ColorField({value,onChange}:{value:string;onChange:(v:string)=>void}){
 }
 const HELP:any={
  'Estilo':'Estilo é o desenho de partida. Em branco começa vazio, para você pingar as linhas. Formato muda o papel.',
- 'Linhas':'Valem para as próximas gotas e para artes geradas de novo. Soprar, Girar e Pentear só movem o que já existe.',
+ 'Linhas':'Valem para as próximas gotas e para artes geradas de novo. As outras ferramentas não usam estes valores.',
  'Água':'A água move a tinta continuamente, como na bandeja real antes de o papel ser pousado.',
  'Seed':'A mesma seed com os mesmos ajustes recria a mesma arte.',
  drop:'Clique para pingar. Voltar uma vez tira a tinta e mantém o espaço; voltar de novo desfaz o espaço.',
@@ -1324,11 +1346,21 @@ const HELP:any={
  thin:'Passe por cima para afinar. O efeito diminui do centro para a borda do pincel.'};
 const STYLES=[['veios','Veios'],['redemoinho','Redemoinho'],['marmore','Mármore'],['chuva','Chuva e ondas'],['fumaca','Fumaça'],['gotas','Gotas'],['branco','Em branco']];
 const FORMATS:any[]=[['vertical','Retângulo vertical',210,297],['horizontal','Retângulo horizontal',297,210],['quadrado','Quadrado',210,210],['circulo','Círculo',210,210]];
-function TiltBall({tilt,angle,onChange}:any){ const a=angle*Math.PI/180, r=tilt*21;
+function TiltBall({tilt,angle,curl,scale,evolve,onChange}:any){ const a=angle*Math.PI/180, r=tilt*21, c=Math.cos(a), n=Math.sin(a);
+  const amp=Math.min(14,curl*4.5), waves=clamp(50/scale,.6,5), speed=tilt+curl*evolve;
+  let d='M48 48'; for(let i=1;i<=32;i++){ const u=i/32, o=Math.sin(u*waves*6.2832)*amp; d+=`L${48+c*r*u-n*o} ${48+n*r*u+c*o}`; }
   const set=(e:any)=>{ if(!e.buttons) return; const b=e.currentTarget.getBoundingClientRect(), x=e.clientX-b.left-b.width/2, y=e.clientY-b.top-b.height/2;
     onChange(Math.round(Math.min(2,Math.hypot(x,y)/21)*20)/20,(Math.round(Math.atan2(y,x)*36/Math.PI)*5+360)%360); };
-  return <div className="ball" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);set(e);}} onPointerMove={set}><i style={{transform:`translate(${Math.cos(a)*r}px,${Math.sin(a)*r}px)`}}/></div>; }
+  return <svg className="ball" viewBox="0 0 96 96" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);set(e);}} onPointerMove={set}>
+    <path d={d} fill="none" stroke="#f0e8d8" opacity=".25" strokeDasharray="2 3"/>
+    <circle cx={48+c*r} cy={48+n*r} r="6" fill="#f0e8d8"/>
+    {speed>0?<circle key={d+speed} r="8" fill="#f0e8d8" opacity=".4"><animateMotion dur={clamp(3/speed,.4,12)+'s'} repeatCount="indefinite" path={d}/></circle>:<circle cx="48" cy="48" r="8" fill="#f0e8d8" opacity=".4"/>}
+  </svg>; }
 const Help=({id}:{id:string})=>HELP[id]?<span className="help" tabIndex={0} aria-label={HELP[id]}>?<span role="tooltip">{HELP[id]}</span></span>:null;
+function DualRange({label,lo,hi,min,max,onChange}:any){ const pc=(v:number)=>(v-min)/(max-min)*100+'%';
+  const input=(v:number,o:number,n:string)=><input type="range" min={min} max={max} step={.05} value={v} aria-label={label+' '+n} onChange={e=>onChange(Math.min(+e.target.value,o),Math.max(+e.target.value,o))}/>;
+  return <div className="slider-row"><div className="lbl">{label}</div><div className="val">{lo.toFixed(2)} a {hi.toFixed(2)} mm</div>
+    <div className="dual" style={{'--a':pc(lo),'--b':pc(hi)} as any}>{input(lo,hi,'de')}{input(hi,lo,'até')}</div></div>; }
 function Section({num,title,jp,children}:{num:string;title:string;jp:string;children:any}){
   return <div className="section">
     <div className="section-h"><span className="num">{num}</span><b>{title}</b><Help id={title}/><span className="jp">{jp}</span></div>
@@ -1339,7 +1371,7 @@ function Section({num,title,jp,children}:{num:string;title:string;jp:string;chil
 /* ============================================================
    7 · APLICATIVO
    ============================================================ */
-const DEFAULTS:Params={ style:'veios', frame:'vertical',
+const DEFAULTS:any={ extent:16, adv:false, hi:{}, edge:'fine', blowReach:20, combReach:20, spin:1, twistReach:50, style:'veios', frame:'vertical',
   W:210,H:297,dpi:300,rulers:true,
   paper:'#f4ecda',paperTransparent:false,
   colorMode:'solid',solid:'#1c1c22',dilution:.12,
@@ -1369,7 +1401,7 @@ const SIZE_PRESETS=[{n:'A6',w:10.5,h:14.8},{n:'A5',w:14.8,h:21},{n:'A4',w:21,h:2
 const TOOL_META:Record<ToolMode,{icon:string;label:string;key:string}>={
   drop:{icon:'drop',label:'Pingar',key:'1'}, blow:{icon:'wind',label:'Soprar',key:'2'},
   vortex:{icon:'vortex',label:'Girar',key:'3'}, needle:{icon:'needle',label:'Pentear',key:'4'},
-  ...({thicken:{icon:'plus',label:'Engrossar',key:'5'}, thin:{icon:'minus',label:'Afinar',key:'6'}} as any),
+  ...({thin:{icon:'minus',label:'Afinar',key:'5'}, thicken:{icon:'plus',label:'Engrossar',key:'6'}} as any),
 };
 interface Toast{ id:number; kind:'ok'|'err'|'info'; msg:string; busy?:boolean; }
 interface Variation{ jitterSeed:number; url:string; idx:number; pct:number; }
@@ -1499,7 +1531,7 @@ function App(){
   const doRedo=useCallback(()=>{ if(engine.redo()){ sfx.tick(320); bump(); dirtyRef.current=true; } },[engine,sfx,bump]);
   const clearTray=useCallback(()=>{
     engine.reset(); engine.commit('Bandeja limpa'); bump(); dirtyRef.current=true;
-    toast('Bandeja limpa — Ctrl+Z para desfazer','info');
+    toast('Bandeja limpa. Use Ctrl+Z para desfazer.','info');
   },[engine,bump,toast]);
 
   const stopReplay=useCallback(()=>{
@@ -1608,7 +1640,7 @@ function App(){
     const p=paramsRef.current;
     const data={app:'suminagashi-studio',version:1,seed:seedToStr(seedRef.current),params:p,estado:engine.serialize()};
     download(new Blob([JSON.stringify(data)],{type:'application/json'}),baseName()+'.json');
-    toast('JSON completo exportado (seed + parâmetros + geometria) ✓','ok');
+    toast('Projeto salvo ✓','ok');
   },[engine,baseName,toast]);
 
   const importJSON=useCallback(async(file:File)=>{
@@ -1620,7 +1652,7 @@ function App(){
       seedRef.current=d.estado.seed; setSeedStr(d.seed||seedToStr(d.estado.seed));
       engine.commit('Projeto importado'); bump();
       setTimeout(()=>fitView(false),50);
-      toast('Projeto importado com reprodução exata ✓','ok'); sfx.chime();
+      toast('Projeto aberto ✓','ok'); sfx.chime();
     }catch(e:any){ toast(e.message||'JSON inválido.','err'); }
   },[engine,bump,toast,sfx,fitView]);
 
@@ -1743,6 +1775,7 @@ function App(){
       for(let i=1;i<=steps;i++){
         const s:StrokeSample={x:d.last[0]+dx*i/steps,y:d.last[1]+dy*i/steps,dx:dx/steps,dy:dy/steps};
         if(d.mode==='vortex'){ s.dx=0; s.dy=0; s.x=mm[0]; s.y=mm[1]; }
+        (s as any).h=((p as any)[d.mode==='needle'?'combReach':'blowReach'])/100;
         d.samples.push(s);
         engine.applyStrokeSample(d.mode,s,p.toolRadius,p.toolIntensity,p.teeth);
         if(d.mode==='vortex') break;
@@ -1774,8 +1807,9 @@ function App(){
       if(e.key==='2') setParam('tool','blow');
       if(e.key==='3') setParam('tool','vortex');
       if(e.key==='4') setParam('tool','needle');
-      if(e.key==='5') setParam('tool','thicken' as any);
-      if(e.key==='6') setParam('tool','thin' as any);
+      if(e.key==='['||e.key===']') resize(e.key===']'?1:-1);
+      if(e.key==='5') setParam('tool','thin' as any);
+      if(e.key==='6') setParam('tool','thicken' as any);
       if(e.key.toLowerCase()==='r') fitView(false);
       if(e.key==='+'||e.key==='=') zoomAt(sizeRef.current.w/2,sizeRef.current.h/2,1.2);
       if(e.key==='-') zoomAt(sizeRef.current.w/2,sizeRef.current.h/2,1/1.2);
@@ -1804,8 +1838,8 @@ function App(){
       if(dragRef.current&&dragRef.current.mode==='vortex'){
         const d=dragRef.current; const m=mouseRef.current;
         const s:StrokeSample={x:m.x,y:m.y,dx:0,dy:0};
-        const sv={...s};
-        const k=(.03+3*p.toolIntensity**2)*dt/2.4;
+        const sv:any={...s,h:(p as any).twistReach/100};
+        const k=(.03+3*p.toolIntensity**2)*dt/2.4*((p as any).spin||1);
         engine.applyStrokeSample('vortex',sv,p.toolRadius,k,p.teeth);
         d.samples.push({...sv,k} as any);
         dirtyRef.current=true;
@@ -1818,7 +1852,7 @@ function App(){
         let cursor=null as any;
         if(m.in&&!panDragRef.current&&!replayRef.current&&m.x>-2&&m.y>-2&&m.x<p.W+2&&m.y<p.H+2){
           let r=p.toolRadius;
-          if(p.tool==='drop'){ r=p.rings*p.tMed+(p.rings-1)*p.gap; }
+          if(p.tool==='drop'){ r=(p as any).extent||16; }
           cursor={x:m.x,y:m.y,r,mode:p.tool};
         }
         drawScene(ctx,groupsRef.current.groups,p,{scale:v.scale,ox:v.ox,oy:v.oy},w,h,dpr,
@@ -1830,7 +1864,7 @@ function App(){
         const pct=Math.round(v.scale/ (Math.min((sizeRef.current.w-72)/p.W,(sizeRef.current.h-72)/p.H)) *100);
         if(zoomElRef.current) zoomElRef.current.textContent=pct+'%';
         if(zoomCtlRef.current) zoomCtlRef.current.textContent=pct+'%';
-        if(statsElRef.current) statsElRef.current.textContent=`${engine.bands.length} faixas · ${(engine.totalPoints()/1000).toFixed(1)}k pts`;
+        if(statsElRef.current) statsElRef.current.textContent=`${engine.bands.length} linhas · ${(engine.totalPoints()/1000).toFixed(1)}k pts`;
       }
     };
     raf=requestAnimationFrame(loop);
@@ -1863,6 +1897,8 @@ function App(){
   const ar=(params.W/params.H).toFixed(4);
   const toggleWater=()=>{ const on=!paramsRef.current.live; if(!on){ const w=engine.water; engine.commit('Movimento da água'); engine.water=w; } else engine.wt=0; setParam('live',on); bump(); };
   const waterBack=()=>{ const s=engine.water.pop(); if(!s) return; if(paramsRef.current.live) setParam('live',false); engine.bands=s; engine.rev++; dirtyRef.current=true; bump(); };
+  const resize=(d:number)=>{ setParams((v:any)=>v.tool==='drop'?{...v,extent:clamp(v.extent+5*d,5,100)}:{...v,toolRadius:clamp(v.toolRadius+3*d,6,60)}); dirtyRef.current=true; };
+  const kb=(d:number)=><button className="kb" onClick={()=>resize(d)} title={'Atalho: tecla '+(d<0?'[':']')}>{d<0?'[':']'}</button>;
   const toolMeta=TOOL_META[params.tool];
   const dropExtent=params.rings*params.tMed+(params.rings-1)*params.gap;
 
@@ -1910,18 +1946,19 @@ function App(){
         {!replay && <div className="toolopts">
           <div className="to-name"><Icon name={toolMeta.icon} size={13}/>{toolMeta.label}<Help id={params.tool}/></div>
           {params.tool==='drop' ? <>
-            <div className="to-item"><label>Anéis por gota</label>
-              <Stepper value={params.rings} min={1} max={14} onChange={v=>setParam('rings',v)}/></div>
-            <div className="to-item"><label>Extensão</label><span className="to-val">≈{dropExtent.toFixed(1)} mm</span></div>
+            <div className="to-item"><label>Extensão</label>{kb(-1)}<span className="to-val">{(params as any).extent} mm</span>{kb(1)}</div>
           </> : <>
-            <div className="to-item"><label>Raio</label>
+            <div className="to-item"><label>Raio</label>{kb(-1)}
               <input type="range" min={6} max={60} step={1} value={params.toolRadius} style={{width:90,'--pct':((params.toolRadius-6)/54*100)+'%'} as any}
-                onChange={e=>setParam('toolRadius',parseFloat(e.target.value))} aria-label="Raio do efeito"/>
+                onChange={e=>setParam('toolRadius',parseFloat(e.target.value))} aria-label="Raio do efeito"/>{kb(1)}
               <span className="to-val">{params.toolRadius} mm</span></div>
             <div className="to-item"><label>Força</label>
               <input type="range" min={.01} max={1} step={.01} value={params.toolIntensity} style={{width:80,'--pct':((params.toolIntensity-.01)/.99*100)+'%'} as any}
                 onChange={e=>setParam('toolIntensity',parseFloat(e.target.value))} aria-label="Intensidade"/>
               <span className="to-val">{Math.round(params.toolIntensity*100)}%</span></div>
+            {params.tool==='vortex' && <div className="to-item">
+              <Segmented value={String((params as any).spin)} onChange={v=>setParam('spin' as any,+v)} options={[{v:'1',l:'Horário'},{v:'-1',l:'Anti-horário'}]}/>
+              <label>Alcance</label><input type="range" min={0} max={100} step={5} value={(params as any).twistReach} style={{width:70,'--pct':(params as any).twistReach+'%'} as any} onChange={e=>setParam('twistReach' as any,+e.target.value)} aria-label="Alcance do giro"/></div>}
             {params.tool==='needle' && <div className="to-item"><label>Dentes</label>
               <Stepper value={params.teeth} min={1} max={9} onChange={v=>setParam('teeth',v)}/></div>}
           </>}
@@ -1935,7 +1972,7 @@ function App(){
         </div>}
 
         <div className={'hint'+(hintGone?' gone':'')}>
-          <span><b>Clique</b> para gotejar</span><span><b>Arraste</b> para soprar / girar</span>
+          <span><b>Clique</b> para pingar</span><span><b>Arraste</b> para usar a ferramenta</span>
           <span><b>Roda</b> zoom · <b>Espaço</b> mover</span>
         </div>
 
@@ -1950,7 +1987,7 @@ function App(){
       {/* ======= SIDEBAR ======= */}
       <aside className="sidebar">
         <nav className="tabs">
-          {([['studio','Criar','創'],['paper','Papel & Tinta','紙墨'],['seed','Seed e histórico','履歴'],['export','Exportar','出力']] as const).map(t=>
+          {([['studio','Criar','創'],['paper','Papel e Tinta','紙墨'],['seed','Seed e Histórico','履歴'],['export','Exportar','出力']] as const).map(t=>
             <button key={t[0]} className={'tab'+(tab===t[0]?' active':'')} onClick={()=>setTab(t[0])}>
               <span className="tab-jp">{t[2]}</span>{t[1]}
             </button>)}
@@ -1965,27 +2002,30 @@ function App(){
 <div className="chips">{FORMATS.map(([v,l,w,h])=><button key={v} className={'chip'+((params as any).frame===v?' active':'')} onClick={()=>{paramsRef.current={...paramsRef.current,frame:v,W:w,H:h} as any;setParams(paramsRef.current);if((paramsRef.current as any).style!=='branco')generate(seedRef.current,'Formato · '+l);dirtyRef.current=true;setTimeout(fitBtn,60);}}>{l}</button>)}</div>
 </Section>
           <Section num="01" title="Linhas" jp="線幅">
+            <Slider label="Extensão da gota" sub="Também no menu Pingar e nas teclas [ ]" value={(params as any).extent} min={5} max={100} step={1} unit="mm" onChange={v=>setParam('extent' as any,v)}/>
             <div className="row col">
-              <Segmented warm value={params.thickMode} onChange={v=>setParam('thickMode',v as ThickMode)}
-                options={[{v:'uniform',l:'Uniforme'},{v:'progressive',l:'Afina nas bordas'},{v:'organic',l:'Variada'}]}/>
-              <div className="note">{params.thickMode==='uniform'?'Todas as faixas nascem com a espessura média.'
-                :params.thickMode==='progressive'?'Pressão radial: anéis externos afinam até a espessura mínima; o estiramento físico afina ainda mais os anéis empurrados.'
-                :'Oscilação controlada entre mínima, média e máxima, modulada pela razão tinta/dispersante de cada gota.'}</div>
+              <Segmented warm value={params.thickMode} onChange={v=>setParam('thickMode',v as ThickMode)} options={[{v:'uniform',l:'Uniforme'},{v:'organic',l:'Variada'},{v:'progressive',l:'Bordas'}]}/>
+              {params.thickMode==='progressive' && <Segmented value={(params as any).edge} onChange={v=>setParam('edge' as any,v)} options={[{v:'fine',l:'Bordas finas'},{v:'thick',l:'Bordas grossas'}]}/>}
+              <div className="note">{params.thickMode==='uniform'?'Todas as linhas usam a espessura média.':params.thickMode==='organic'?'As linhas variam entre a espessura mínima e a máxima.':(params as any).edge==='thick'?'A gota vai da média, no centro, à máxima, na borda.':'A gota vai da média, no centro, à mínima, na borda.'}</div>
             </div>
-            <Slider label="Espessura mínima" value={params.tMin} min={.05} max={2} step={.05} unit="mm" onChange={v=>setParam('tMin',v)}/>
-            <Slider label="Espessura média (base)" value={params.tMed} min={.1} max={4} step={.05} unit="mm" onChange={v=>setParam('tMed',v)}/>
-            <Slider label="Espessura máxima" value={params.tMax} min={.2} max={6} step={.05} unit="mm" onChange={v=>setParam('tMax',v)}/>
-            <Slider label="Espaço entre linhas" sub="Papel visível entre uma linha e outra" value={params.gap} min={.1} max={4} step={.05} unit="mm" onChange={v=>setParam('gap',v)}/>
-            <Slider label="Proporção tinta e espaço" sub="Lacuna = espaçamento × (dispersante ÷ tinta)" value={params.ratio} min={.3} max={3} step={.05} unit="×" onChange={v=>setParam('ratio',v)}/>
-            <div className="note warm">Os valores em mm valem no momento do gotejamento — depois, a física incompressível estira e afina as faixas naturalmente, sem cruzá-las.</div>
-            <button className="btn wide" onClick={applySeedInput}>Aplicar à arte gerada (descarta retoques)</button>
+            <button className="btn wide" onClick={()=>setParam('adv' as any,!(params as any).adv)}>{(params as any).adv?'Ocultar menu avançado':'Mostrar menu avançado'}</button>
+            {(params as any).adv && <div className="note">Cada pingo sorteia um valor dentro de cada intervalo.</div>}
+            {([['tMin','Espessura mínima',.05,2],['tMed','Espessura média',.1,4],['tMax','Espessura máxima',.2,6],['gap','Espaço entre linhas',.1,4]] as any[]).map(([k,l,a,b])=>{ const q:any=params, lo=q[k], hi=Math.max(lo,q.hi?.[k]??lo);
+              return q.adv?<DualRange key={k} label={l} lo={lo} hi={hi} min={a} max={b} onChange={(x:number,y:number)=>setParams((v:any)=>({...v,[k]:x,hi:{...v.hi,[k]:y}}))}/>
+                :<Slider key={k} label={l} value={lo} min={a} max={b} step={.05} unit="mm" onChange={v=>setParam(k,v)}/>; })}
+            <Slider label="Proporção entre tinta e espaço" sub="Abaixo de 1×, há mais espaço; acima de 1×, mais tinta." value={params.ratio} min={.3} max={3} step={.05} unit="×" onChange={v=>setParam('ratio',v)}/>
+            <div className="note warm">Os valores valem no momento do pingo. Depois, o movimento pode esticar e afinar as linhas, sem cruzá-las.</div>
             <Slider label="Borda irregular" sub="Imita a tinta absorvida pelo papel" value={params.capillary} min={0} max={.6} step={.02} unit="mm" onChange={v=>setParam('capillary',v)}/>
             <div className="row"><div className="lbl" style={{flex:1}}>Detalhe das curvas<small>Mais pontos deixam curvas lisas, mas pesam. Vale para as próximas ações.</small></div>
               <select className="num-input" style={{width:110}} value={params.quality} onChange={e=>setParam('quality',e.target.value)}>
                 <option value="draft">Leve</option><option value="standard">Equilibrado</option><option value="high">Alto</option></select></div>
           </Section>
 
-          <Section num="02" title="Água" jp="水">
+          <Section num="02" title="Soprar e Pentear" jp="風・櫛">
+            <div className="note">Alcance em 0%: força concentrada no centro. Em 100%: força cheia até perto da borda.</div>
+            {[['blowReach','Alcance do sopro'],['combReach','Alcance do pente']].map(([k,l])=><Slider key={k} label={l} value={(params as any)[k]} min={0} max={100} step={5} unit="%" onChange={v=>setParam(k as any,v)}/>)}
+          </Section>
+          <Section num="03" title="Água" jp="水">
             <div className="note">Ligada, a água cria correntes que curvam e esticam as linhas sem misturá-las. Força é a velocidade do arrasto, tamanho das ondas é a largura das curvas e velocidade é o quão rápido as correntes mudam. Pare quando gostar. Para mais realismo, use pouca força e ondas grandes.</div>
             <button className="btn wide primary" onClick={toggleWater}><Icon name={params.live?'stop':'play'} size={13}/>{params.live?'Parar a água':'Ligar a água'}</button>
             <button className="btn wide" onClick={waterBack} disabled={!engine.water.length}><Icon name="undo" size={13}/>Voltar a água 1 s ({engine.water.length} de 10)</button>
@@ -1995,14 +2035,15 @@ function App(){
             <div className="tilt">
               <Slider label="Inclinação da bandeja" sub="A tinta escorre enquanto a água está ligada" value={params.tilt} min={0} max={2} step={.05} unit="mm/s" onChange={v=>setParam('tilt',v)}/>
               <Slider label="Direção da inclinação" value={params.tiltAngle} min={0} max={360} step={5} unit="°" onChange={v=>setParam('tiltAngle',v)} fmt={v=>v.toFixed(0)}/>
-              <TiltBall tilt={params.tilt} angle={params.tiltAngle} onChange={(t:number,a:number)=>{setParam('tilt',t);setParam('tiltAngle',a);}}/>
+              <TiltBall curl={params.curl} scale={params.curlScale} evolve={params.evolve} tilt={params.tilt} angle={params.tiltAngle} onChange={(t:number,a:number)=>{setParam('tilt',t);setParam('tiltAngle',a);}}/>
+              <div className="note">Ponto claro: inclinação. Ponto translúcido: prévia da força e das ondas.</div>
             </div>
           </Section>
         </>}
 
         {/* ---- ABA PAPEL & TINTA ---- */}
         {tab==='paper' && <>
-          <Section num="03" title="Dimensões reais" jp="寸法">
+          <Section num="04" title="Dimensões reais" jp="寸法">
             <div className="chips" style={{marginBottom:10}}>
               {SIZE_PRESETS.map(s=><button key={s.n} className={'chip'+(Math.abs(params.W-s.w*10)<.5&&Math.abs(params.H-s.h*10)<.5?' active':'')}
                 onClick={()=>{setParams(prev=>({...prev,W:s.w*10,H:s.h*10}));dirtyRef.current=true;}}>{s.n}</button>)}
@@ -2027,7 +2068,7 @@ function App(){
             <Toggle on={params.rulers} onChange={v=>setParam('rulers',v)} label="Réguas visuais em centímetros"/>
           </Section>
 
-          <Section num="04" title="Papel" jp="紙">
+          <Section num="05" title="Papel" jp="紙">
             <div className="row"><div className="lbl" style={{flex:1}}>Cor de fundo / papel</div><ColorField value={params.paper} onChange={v=>setParam('paper',v)}/></div>
             <div className="chips" style={{marginBottom:10}}>
               {PAPER_PRESETS.map(pp=><button key={pp.n} className={'chip'+(params.paper===pp.c&&!params.paperTransparent?' active':'')}
@@ -2039,32 +2080,32 @@ function App(){
             </div>
           </Section>
 
-          <Section num="05" title="Tinta" jp="墨">
+          <Section num="06" title="Tinta" jp="墨">
             <div className="row col">
               <Segmented warm value={params.colorMode} onChange={v=>setParam('colorMode',v)}
                 options={[{v:'solid',l:'Cor sólida'},{v:'alt',l:'Várias cores'}]}/>
             </div>
             {params.colorMode==='solid' ? <>
               <div className="row"><div className="lbl" style={{flex:1}}>Cor da tinta</div><ColorField value={params.solid} onChange={v=>setParam('solid',v)}/></div>
-              <Slider label="Diluição / variação de opacidade" sub="Sutil, determinística por anel" value={params.dilution} min={0} max={.5} step={.02}
+              <Slider label="Diluição da tinta" sub="Varia levemente a cada linha" value={params.dilution} min={0} max={.5} step={.02}
                 unit="" fmt={v=>Math.round(v*100)+'%'} onChange={v=>setParam('dilution',v)}/>
             </> : <>
-              <div className="lbl" style={{marginBottom:8}}>Sequência cíclica <small style={{display:'inline',color:'var(--mute-2)'}}>· lacunas de surfactante automáticas entre paradas</small></div>
+              <div className="lbl" style={{marginBottom:8}}>Sequência de cores <small style={{display:'inline',color:'var(--mute-2)'}}>· O espaço entre as cores é automático</small></div>
               {params.seq.map((s,i)=><React.Fragment key={i}>
                 <div className="seq-row">
                   <span className="seq-idx">{String.fromCharCode(65+i)}</span>
                   <ColorField value={s.color} onChange={v=>{const seq=params.seq.slice();seq[i]={...seq[i],color:v};setParam('seq',seq);}}/>
                   <div style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:6}}>
-                    <span style={{fontSize:10,color:'var(--mute-2)'}}>peso</span>
+                    <span style={{fontSize:10,color:'var(--mute-2)'}}>Peso</span>
                     <Stepper value={s.weight} min={1} max={6} onChange={v=>{const seq=params.seq.slice();seq[i]={...seq[i],weight:v};setParam('seq',seq);}}/>
-                    <button className="btn icon sm ghost" disabled={params.seq.length<=1} title="Remover parada"
+                    <button className="btn icon sm ghost" disabled={params.seq.length<=1} title="Remover cor"
                       onClick={()=>setParam('seq',params.seq.filter((_,j)=>j!==i))}><Icon name="x" size={12}/></button>
                   </div>
                 </div>
                 {i<params.seq.length-1 && <div className="seq-gap"><i/><span>lacuna {(params.gap*clamp(1/params.ratio,.35,2.6)).toFixed(2)} mm</span><i/></div>}
               </React.Fragment>)}
               <button className="btn sm wide ghost" style={{marginTop:4}} disabled={params.seq.length>=8}
-                onClick={()=>setParam('seq',[...params.seq,{color:'#5b7cfa',weight:1}])}><Icon name="plus" size={12}/>Adicionar parada</button>
+                onClick={()=>setParam('seq',[...params.seq,{color:'#5b7cfa',weight:1}])}><Icon name="plus" size={12}/>Adicionar cor</button>
             </>}
             <div className="divider"/>
             <div className="lbl" style={{marginBottom:8}}>Paletas do estúdio</div>
@@ -2079,7 +2120,7 @@ function App(){
 
         {/* ---- ABA SEED & GUIA ---- */}
         {tab==='seed' && <>
-          <Section num="06" title="Seed" jp="種">
+          <Section num="07" title="Seed" jp="種">
             <div className="row">
               <input className="num-input" style={{flex:1,fontFamily:'var(--font-mono)',color:'var(--kin)'}} value={seedStr}
                 onChange={e=>setSeedStr(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')applySeedInput();}} spellCheck={false} aria-label="Seed"/>
@@ -2093,7 +2134,7 @@ function App(){
                 <Icon name="drop" size={12}/>Gerar composição</button>
             </div>
             {(params as any).style==='gotas' && <Slider label="Quantidade de gotas" value={params.dropCount} min={4} max={28} step={1} unit="" fmt={v=>v.toFixed(0)} onChange={v=>setParam('dropCount',v)}/>}
-            <div className="note">A seed reproduz a composição gerada. O JSON exportado guarda tudo — inclusive ações manuais e geometria exata.</div>
+            <div className="note">A seed recria a arte gerada. Para guardar os retoques, salve o projeto.</div>
             <div className="divider"/>
             <div className="btn-grid">
               <button className="btn sm" onClick={exportJSON}><Icon name="file" size={12}/>Salvar projeto</button>
@@ -2103,7 +2144,7 @@ function App(){
               onChange={e=>{const f=e.target.files?.[0]; if(f)importJSON(f); e.target.value='';}}/>
           </Section>
 
-          <Section num="07" title="Histórico" jp="履歴">
+          <Section num="08" title="Histórico" jp="履歴">
             <div className="row" style={{gap:6}}>
               <button className="btn sm" style={{flex:1}} onClick={doUndo} disabled={!canUndo}><Icon name="undo" size={12}/>Desfazer</button>
               <button className="btn sm" style={{flex:1}} onClick={doRedo} disabled={!canRedo}><Icon name="redo" size={12}/>Refazer</button>
@@ -2119,19 +2160,19 @@ function App(){
 
         {/* ---- ABA EXPORTAR ---- */}
         {tab==='export' && <>
-          <Section num="08" title="Vetor (SVG), tamanho real" jp="出力">
-            <div className="export-meta"><span>{(params.W/10).toFixed(1)} × {(params.H/10).toFixed(1)} cm</span><span>viewBox em mm</span></div>
+          <Section num="09" title="Vetor (SVG), tamanho real" jp="出力">
+            <div className="export-meta"><span>{(params.W/10).toFixed(1)} × {(params.H/10).toFixed(1)} cm</span><span>Medidas em milímetros</span></div>
             <div className={'radio-card'+(exportMode==='single'?' active':'')} onClick={()=>setExportMode('single')}>
-              <div className="rc-radio"/><div><b>SVG único · camadas nomeadas</b>
-              <small>Grupos <code style={{fontFamily:'var(--font-mono)'}}>&lt;g id="camada-cor-X"&gt;</code> por cor, polígonos anelares evenodd reais — sem círculos opacos sobrepostos.</small></div>
+              <div className="rc-radio"/><div><b>SVG único com camadas</b>
+              <small>Um grupo para cada cor, em um único arquivo vetorial.</small></div>
             </div>
             <div className={'radio-card'+(exportMode==='zipcolor'?' active':'')} onClick={()=>setExportMode('zipcolor')}>
-              <div className="rc-radio"/><div><b>ZIP · separar por cor</b>
+              <div className="rc-radio"/><div><b>ZIP separado por cor</b>
               <small>Um SVG{zipPng?' + PNG':''} por cor, camada de fundo e manifesto.json — pronto para serigrafia.</small></div>
             </div>
             <div className={'radio-card'+(exportMode==='zipcomp'?' active':'')} onClick={()=>setExportMode('zipcomp')}>
               <div className="rc-radio"/><div><b>ZIP com uma camada por forma</b>
-              <small>Análise de adjacência/contenção: fundo/espaço negativo + ilhas que não se tocam em camadas independentes — ideal para plotter de recorte e corte a laser.</small></div>
+              <small>Formas que não se tocam ficam em camadas separadas. Ideal para plotter de recorte e corte a laser.</small></div>
             </div>
             {exportMode!=='single' && <div className="row"><Toggle on={zipPng} onChange={setZipPng} label={`Incluir PNGs a ${params.dpi} DPI no ZIP`}/></div>}
             <button className="btn wide primary" onClick={exportSVG} disabled={!!exportBusy}>
@@ -2140,7 +2181,7 @@ function App(){
             </button>
           </Section>
 
-          <Section num="09" title="Imagem (PNG ou TIFF)" jp="画像">
+          <Section num="10" title="Imagem (PNG ou TIFF)" jp="画像">
             <div className="export-meta"><span>{pxW} × {pxH} px</span><span>{params.dpi} DPI</span></div>
             <div className="row"><Toggle on={rasterTransparent||params.paperTransparent}
               onChange={v=>setRasterTransparent(v)} label="Fundo transparente (alfa)"/></div>
@@ -2153,7 +2194,7 @@ function App(){
             <div className="note" style={{marginTop:10}}>px = (cm ÷ 2,54) × DPI · TIFF sem compressão, strips RGB(A) com tag de resolução física embutida. A absorção capilar é geometria vetorial pura — idêntica no SVG e no raster.</div>
           </Section>
 
-          <Section num="10" title="Projeto inteiro" jp="保存">
+          <Section num="11" title="Projeto inteiro" jp="保存">
             <div className="btn-grid">
               <button className="btn sm" onClick={exportJSON}><Icon name="file" size={12}/>Salvar projeto</button>
               <button className="btn sm" onClick={()=>fileJsonRef.current?.click()}><Icon name="upload" size={12}/>Abrir projeto</button>
@@ -2168,9 +2209,9 @@ function App(){
     {/* ======= STATUS ======= */}
     <footer className="statusbar">
       <div className="sb-item">Criado por <span className="sig">Felipe Frontoroli</span></div>
-      <div className="sb-item"><span className={'sb-dot'+(params.live?'':' paused')}/><b>{params.live?'água viva':'água pausada'}</b></div>
+      <div className="sb-item"><span className={'sb-dot'+(params.live?'':' paused')}/><b>{params.live?'Água em movimento':'Água parada'}</b></div>
       <div className="sb-item sb-hide-m">x,y <b><span ref={posElRef}>—</span></b></div>
-      <div className="sb-item"><b><span ref={statsElRef}>0 faixas</span></b></div>
+      <div className="sb-item"><b><span ref={statsElRef}>0 linhas</span></b></div>
       <div className="sb-right">
         <div className="sb-item sb-hide-m">zoom <b><span ref={zoomElRef}>100%</span></b></div>
         <div className="sb-item sb-hide-m">{(params.W/10).toFixed(1)}×{(params.H/10).toFixed(1)} cm @ {params.dpi} DPI</div>

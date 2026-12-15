@@ -3,6 +3,22 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/), e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.4.0] - 2026-12-15
+
+### Adicionado
+- **Menu Avançado de Linhas (`DualRange`):** Controles deslizantes de intervalo duplo (mínimo e máximo) para espessuras e espaçamento, sorteando valores aleatórios dentro do intervalo a cada gota.
+- **Prévia Animada na Esfera de Inclinação (`TiltBall`):** Componente SVG interativo com simulação visual em tempo real da trajetória da correnteza, amplitude das ondas, velocidade e direção da inclinação da bandeja.
+- **Controle de Alcance e Rotação das Ferramentas:** Sliders dedicados para o perfil de decaimento radial em *Soprar* e *Pentear* (seção *Soprar e Pentear*) e *Girar* (barra de opções), além de seletor de direção (*Horário* / *Anti-horário*) no vórtice.
+- **Perfis de Borda nas Gotas:** Seletor para alternar entre *Bordas finas* e *Bordas grossas* no modo de espessura *Bordas* (`progressive`).
+- **Ajuste Rápido de Tamanho (`[` e `]`):** Botões dedicados na barra de opções e atalhos de teclado `[` e `]` para aumentar ou diminuir tanto a extensão da gota (`5` a `100 mm`) quanto o raio das demais ferramentas (`6` a `60 mm`).
+
+### Alterado
+- **Extensão da Gota (`extent`):** Dimensionamento da gota passa a ser definido diretamente em milímetros (`5` a `100 mm`) com cálculo automático da quantidade de anéis.
+- **Atalhos das Ferramentas de Espessura:** *Afinar* atribuído à tecla `5` e *Engrossar* à tecla `6`.
+- **Interface, Nomenclatura e Status:** Abas renomeadas para *Papel e Tinta* e *Seed e Histórico*; barra de status atualizada para exibir contagem de *linhas* e estado *Água em movimento / Água parada*; descrições das opções de exportação em SVG e ZIP simplificadas.
+
+---
+
 ## [1.3.0] - 2026-12-14
 
 ### Adicionado
