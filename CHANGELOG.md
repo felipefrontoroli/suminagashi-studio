@@ -3,6 +3,21 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/), e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.2.0] - 2026-12-14
+
+### Adicionado
+- **Ferramentas Engrossar (`5`) e Afinar (`6`):** Algoritmo `brushWidth` com grade espacial para alterar a espessura local das faixas evitando auto-interseção com contornos vizinhos.
+- **Rebobinar Água (`Voltar a água 1 s`):** Histórico temporal de até 10 segundos da simulação contínua para recuperar estados anteriores do fluxo.
+- **Controle Interativo de Inclinação (`TiltBall`):** Esfera tátil 2D para configurar direção e intensidade gravitacional da bandeja.
+- **Modo *Em branco* e Formatos Físicos:** Opção de iniciar com a bandeja vazia e seletores de formato (*Vertical, Horizontal, Quadrado, Círculo*) sincronizados com dimensões reais e sombra dinâmica.
+- **Novas Paletas & Assinatura:** Adição de 6 paletas cromáticas (*Shogōki, Sunset, Neon Nights, Haruka, Seiko, Budapeste*) e assinatura autoral na barra de status.
+
+### Alterado
+- **Histórico & Undo Granular:** Gotejamento passa a registrar o deslocamento do espaço vazio separadamente da deposição de tinta; lista de histórico ampliada para 60 estados clicáveis.
+- **Layout & Áudio:** Barra de opções da ferramenta reposicionada na base do palco, simplificação da aba de seed/histórico e ajuste na curva de frequência das gotas.
+
+---
+
 ## [1.1.0] - 2026-12-14
 
 ### Adicionado
