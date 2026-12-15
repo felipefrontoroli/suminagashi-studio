@@ -1,66 +1,33 @@
 # 墨流 Suminagashi Studio
 
-> **Estúdio interativo de marmorização vetorial (Suminagashi) baseado em física de fluidos incompressível, advecção por Curl Noise e exportação em escala real (1:1).**
+Estúdio interativo de marmorização vetorial baseado em mapeamentos incompressíveis de fluidos, *curl noise* e geometria vetorial pura em escala física real (milímetros e centímetros).
 
-[![Live Demo](https://img.shields.io/badge/demo-online-e0492f?style=flat-square)](https://felipefrontoroli.github.io/suminagashi-studio/)
-![Version](https://img.shields.io/badge/version-1.2.0-5b7cfa?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-7fa653?style=flat-square)
+## Recursos Principais
 
----
+* **Estilos e Formatos Físicos:**
+  * 7 estilos de partida (*Veios*, *Redemoinho*, *Mármore*, *Chuva e ondas*, *Fumaça*, *Gotas* e *Em branco*)[cite: 10].
+  * Molduras pré-definidas (*Retângulo vertical*, *Retângulo horizontal*, *Quadrado* e *Círculo*) e dimensões customizáveis em centímetros com réguas visuais e resolução de saída configurável (150, 300 ou 600 DPI)[cite: 10].
+* **Ferramentas de Manipulação (Atalhos `1` a `6`):**
+  * **Pingar (`1`):** Deposição de anéis concêntricos com área exata e extensão configurável em milímetros (`5` a `100 mm`, ajustável pelos atalhos `[` e `]`)[cite: 10].
+  * **Soprar (`2`):** Empurra a tinta na direção do arrasto com controle de raio, força e alcance radial[cite: 10].
+  * **Girar (`3`):** Cria vórtices em sentido horário ou anti-horário com alcance ajustável[cite: 10].
+  * **Pentear (`4`):** Pente de 1 a 9 dentes para puxar pontas finas com controle de alcance[cite: 10].
+  * **Afinar (`5`) e Engrossar (`6`):** Pincéis locais com detecção espacial de vizinhança que alteram a espessura das faixas sem cruzar contornos[cite: 10].
+* **Controle Avançado de Linhas e Água:**
+  * Perfis de espessura *Uniforme*, *Variada* ou *Bordas* (*Bordas finas* ou *Bordas grossas*), além de **Menu Avançado** com intervalos duplos (`DualRange`) sorteados a cada gota e simulação de absorção capilar no papel[cite: 10].
+  * Simulação contínua da água com correntes (*curl noise*), controle interativo de inclinação da bandeja (`TiltBall`) e histórico temporal de até 10 segundos (*Voltar a água 1 s*)[cite: 10].
+* **Papel, Paletas e Reprodutibilidade:**
+  * Fundos de papel (*Washi*, *Creme*, *Branco*, *Preto* ou *Transparente*) e 11 paletas cromáticas (*Shogōki*, *Sunset*, *Neon Nights*, *Haruka*, *Seiko*, *Budapeste*, *Sumi clássico*, *Aizome*, *Shu & Ouro*, *Névoa* e *Sakura*), além de sequências personalizadas com pesos por cor[cite: 10].
+  * Sistema determinístico de **Seed**, histórico clicável com desfazer/refazer, reprodução animada do processo e salvamento completo do projeto em `.json`[cite: 10].
+* **Exportação Profissional 1:1:**
+  * **SVG único** em milímetros com camadas agrupadas por cor[cite: 10].
+  * **ZIP separado por cor** (SVGs individuais + PNGs opcionais + `manifesto.json`) para serigrafia[cite: 10].
+  * **ZIP por ilha topológica** (formas disjuntas em camadas separadas) para plotter de recorte e corte a laser[cite: 10].
+  * **PNG e TIFF** sem compressão com metadados de resolução física embutidos[cite: 10].
 
-## Sobre o Projeto
+## Como Executar
 
-O **Suminagashi Studio** simula digitalmente a técnica tradicional japonesa de marmorização sobre água (*墨流し*), substituindo aproximações raster por **geometria vetorial exata**. Cada gota e movimento de pincel aplica transformações matemáticas contínuas sobre contornos poligonais adaptativos, garantindo que as faixas de tinta se estirem e afinem sem nunca se cruzarem.
+O projeto funciona diretamente no navegador sem necessidade de instalação ou etapa de *build*:
 
-🔗 **[Testar o Estúdio ao Vivo no Navegador](https://felipefrontoroli.github.io/suminagashi-studio/)**
-
----
-
-## Destaques Técnicos & Engenharia
-
-* **Física de Fluidos Incompressível (Mathematical Marbling):** Implementação do mapeamento radial preservador de área `P' = C + (P - C) * sqrt(1 + r² / |P - C|²)` para deposição de tinta e surfactante, com *Undo* em duas etapas (espaço deslocado vs. pigmento).
-* **Escultura & Deformação Vetorial:** Ferramentas interativas de Sopro, Vórtice, Pente multi-dentes e pincéis de **Engrossar/Afinar** baseados em grade espacial anticolisão.
-* **Estilos Procedurais & Formatos Físicos:** Gerador multi-estilo (*Veios, Redemoinho, Mármore, Chuva e ondas, Fumaça, Gotas e Em branco*) combinado com formatos físicos e recorte via `<clipPath>` nativo no SVG e no canvas raster.
-* **Subdivisão Adaptativa de Contornos:** Algoritmo recursivo baseado em erro de corda e comprimento máximo de segmento, evitando facetamento mesmo após múltiplas deformações extremas, com controle automático de orçamento de vértices (*Vertex Budget Guard*).
-* **Advecção Contínua (Curl Noise & Time-Travel):** Campo vetorial livre de divergência com rebobinamento temporal de 10 segundos e controle tátil 2D de inclinação gravitacional da bandeja.
-* **Reprodutibilidade Determinística (PRNG):** Sistema baseado em *seeds* (`Mulberry32` + `xmur3`) e serialização completa de estado em JSON.
-* **Pipeline de Exportação Industrial:**
-  * **SVG 1:1 (em mm):** Polígonos anelares reais com `fill-rule="evenodd"` agrupados por cor ou análise topológica (floresta de contenção de ilhas) para plotter de recorte e corte a laser.
-  * **Empacotamento ZIP Nativo:** Gerador de arquivos `.zip` (método *store* com cálculo de `CRC-32`) implementado do zero em JavaScript puro, sem dependências externas.
-  * **Encoder TIFF Binário:** Escrita direta de cabeçalhos IFD/RGB(A) sem compressão com metadados físicos de DPI embutidos.
-* **Áudio Procedural (WebAudio API):** Sintetizador em tempo real que gera o som orgânico das gotas e do sopro proporcionalmente à velocidade do ponteiro.
-
----
-
-## Como Executar Localmente
-
-Por utilizar arquitetura *zero-build* com transpilação client-side, basta servir o arquivo estático em qualquer servidor HTTP local:
-
-    git clone https://github.com/felipefrontoroli/suminagashi-studio.git
-    cd suminagashi-studio
-    npx serve .
-
-Em seguida, acesse o endereço local exibido no terminal (ex: `http://localhost:3000` ou `http://localhost:8080`).
-
----
-
-## Atalhos de Teclado
-
-| Tecla | Ação |
-| :--- | :--- |
-| `1` – `6` | Alternar ferramentas (Pingar, Soprar, Girar, Pentear, Engrossar, Afinar) |
-| `Espaço + Arrastar` | Mover a bandeja (*Pan*) |
-| `Scroll` | Zoom centrado no cursor |
-| `R` | Ajustar papel à tela |
-| `Ctrl + S` | Salvar projeto completo em JSON |
-| `Ctrl + Z` / `Ctrl + Shift + Z` | Desfazer / Refazer histórico físico |
-
----
-
-## Autor
-
-Desenvolvido por **Felipe Frontoroli** — [GitHub](https://github.com/felipefrontoroli)
-
-## Licença
-
-Distribuído sob a licença MIT. Consulte o arquivo `LICENSE` para mais detalhes.
+1. Baixe ou clone este repositório.
+2. Abra o arquivo `index.html` em qualquer navegador moderno (Chrome, Edge, Firefox ou Safari).

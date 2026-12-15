@@ -3,6 +3,20 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/), e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.3.0] - 2026-12-14
+
+### Adicionado
+- **Menu Avançado de Linhas (`DualRange`):** Controles deslizantes de intervalo duplo (mínimo e máximo) para espessuras e espaçamento, sorteando valores a cada gota[cite: 10].
+- **Controle de Alcance das Ferramentas:** Sliders dedicados para o perfil de decaimento radial em *Soprar*, *Pentear* e *Girar*, além de seletor de direção (*Horário* / *Anti-horário*) no vórtice[cite: 10].
+- **Perfis de Borda nas Gotas:** Opção para alternar entre *Bordas finas* e *Bordas grossas* no modo de espessura progressiva[cite: 10].
+- **Ajuda Contextual (`?`):** Dicas rápidas integradas nos cabeçalhos das seções e na barra de opções das ferramentas[cite: 10].
+
+### Alterado
+- **Extensão da Gota (`extent`):** Dimensionamento da gota passa a ser definido diretamente em milímetros (5 a 100 mm) com cálculo automático de anéis e atalhos `[` e `]`[cite: 10].
+- **Aba Seed & Histórico:** Interface simplificada com foco direto no código de seed, arquivos de projeto `.json` e linha do tempo clicável[cite: 10].
+
+---
+
 ## [1.2.0] - 2026-12-14
 
 ### Adicionado
