@@ -3,6 +3,21 @@
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/), e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.5.0] - 2026-12-15
+
+### Adicionado
+- **Modo Aleatório e Direção Dinâmica no Vórtice (`Girar`):** Nova opção *⇄ Aleatório* que sorteia o sentido de rotação (horário ou anti-horário) a cada clique no canvas, acompanhada dos botões *Inverter* e *Sortear* tanto na barra superior da ferramenta quanto na seção *03 Girar*.
+- **Atalho de Inversão de Giro (`X`):** Pressionar a tecla `X` inverte imediatamente o sentido de rotação do vórtice.
+- **Indicador Direcional no Cursor:** O cursor da ferramenta *Girar* agora exibe uma seta curva indicando o sentido atual da rotação (ou duas setas translúcidas quando em modo aleatório antes do clique).
+- **Feedback Sonoro no Ajuste de Tamanho:** Alterar a extensão da gota ou o raio das ferramentas pelos botões ou teclas `[` e `]` emite um clique sonoro proporcional ao tamanho.
+
+### Alterado
+- **Histórico de Ações no Vórtice:** Os registros de giro na aba de histórico agora especificam o sentido aplicado (*Giro · ↻ horário* ou *Giro · ↺ anti-horário*).
+- **Responsividade em Telas Pequenas:** Reorganização da barra de ferramentas, controles de zoom e opções inferiores em telas abaixo de 920 px e 560 px para evitar sobreposição de controles.
+- **Áudio da Gota:** Frequência sonora ao pingar ajustada para uma faixa mais uniforme e natural.
+
+---
+
 ## [1.4.0] - 2026-12-15
 
 ### Adicionado
